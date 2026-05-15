@@ -1,0 +1,810 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>IoT VPN Shield — RSSP 2026</title>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;700&family=Syne:wght@400;600;700;800&display=swap" rel="stylesheet"/>
+<style>
+:root {
+  --bg:       #0a0d14;
+  --surface:  #111520;
+  --card:     #161c2d;
+  --border:   #1e2a42;
+  --accent:   #00e5ff;
+  --green:    #00ff87;
+  --red:      #ff3d5a;
+  --yellow:   #ffd600;
+  --text:     #e2e8f0;
+  --muted:    #5a6a8a;
+  --font-ui:  'Syne', sans-serif;
+  --font-mono:'JetBrains Mono', monospace;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:var(--bg);color:var(--text);font-family:var(--font-ui);min-height:100vh;overflow-x:hidden}
+
+/* GRID NOISE BACKGROUND */
+body::before{
+  content:'';position:fixed;inset:0;
+  background-image:
+    linear-gradient(rgba(0,229,255,.03) 1px,transparent 1px),
+    linear-gradient(90deg,rgba(0,229,255,.03) 1px,transparent 1px);
+  background-size:40px 40px;pointer-events:none;z-index:0
+}
+
+/* TOP BAR */
+.topbar{
+  position:sticky;top:0;z-index:100;
+  background:rgba(10,13,20,.9);backdrop-filter:blur(12px);
+  border-bottom:1px solid var(--border);
+  display:flex;align-items:center;gap:16px;padding:0 24px;height:56px
+}
+.topbar-logo{
+  font-size:1rem;font-weight:800;letter-spacing:.12em;
+  color:var(--accent);text-transform:uppercase;white-space:nowrap
+}
+.topbar-logo span{color:var(--green)}
+.nav{display:flex;gap:4px;margin-left:auto}
+.nav-btn{
+  background:none;border:none;cursor:pointer;
+  padding:6px 14px;border-radius:6px;
+  font-family:var(--font-mono);font-size:.75rem;letter-spacing:.06em;
+  color:var(--muted);transition:all .2s
+}
+.nav-btn:hover{color:var(--text);background:var(--border)}
+.nav-btn.active{color:var(--accent);background:rgba(0,229,255,.08);border:1px solid rgba(0,229,255,.2)}
+.ws-dot{
+  width:8px;height:8px;border-radius:50%;
+  background:var(--red);margin-left:8px;
+  transition:background .3s;flex-shrink:0
+}
+.ws-dot.ok{background:var(--green);box-shadow:0 0 8px var(--green)}
+
+/* PAGES */
+.page{display:none;padding:24px;max-width:1400px;margin:0 auto;position:relative;z-index:1}
+.page.active{display:block}
+
+/* SECTION TITLE */
+.section-title{
+  font-size:.65rem;font-weight:700;letter-spacing:.2em;
+  text-transform:uppercase;color:var(--muted);margin-bottom:16px
+}
+
+/* GRID */
+.grid{display:grid;gap:16px}
+.g2{grid-template-columns:repeat(2,1fr)}
+.g3{grid-template-columns:repeat(3,1fr)}
+.g4{grid-template-columns:repeat(4,1fr)}
+@media(max-width:900px){.g4,.g3,.g2{grid-template-columns:1fr}}
+
+/* STAT CARDS */
+.stat-card{
+  background:var(--card);border:1px solid var(--border);
+  border-radius:12px;padding:20px;position:relative;overflow:hidden
+}
+.stat-card::before{
+  content:'';position:absolute;top:0;left:0;right:0;height:2px;
+  background:linear-gradient(90deg,var(--accent),transparent)
+}
+.stat-label{font-size:.65rem;letter-spacing:.15em;text-transform:uppercase;color:var(--muted);margin-bottom:8px}
+.stat-value{font-family:var(--font-mono);font-size:2rem;font-weight:700;color:var(--accent);line-height:1}
+.stat-sub{font-size:.75rem;color:var(--muted);margin-top:6px}
+
+/* SENSOR GRID */
+#sensor-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:14px}
+.sensor-card{
+  background:var(--card);border:1px solid var(--border);
+  border-radius:12px;padding:16px;
+  display:flex;flex-direction:column;gap:10px;
+  transition:border-color .3s
+}
+.sensor-card.online {border-left:3px solid var(--green)}
+.sensor-card.warning{border-left:3px solid var(--yellow)}
+.sensor-card.offline{border-left:3px solid var(--red)}
+.sensor-header{display:flex;align-items:center;gap:8px}
+.sensor-id{font-family:var(--font-mono);font-size:.7rem;color:var(--muted)}
+.sensor-name{font-size:.85rem;font-weight:600;flex:1}
+.sensor-status{font-size:.65rem;padding:2px 8px;border-radius:20px;font-family:var(--font-mono)}
+.status-online {background:rgba(0,255,135,.1);color:var(--green)}
+.status-warning{background:rgba(255,214,0,.1);color:var(--yellow)}
+.status-offline{background:rgba(255,61,90,.1);color:var(--red)}
+.sensor-value{font-family:var(--font-mono);font-size:1.6rem;font-weight:700;color:var(--text)}
+.sensor-unit{font-size:.8rem;color:var(--muted);margin-left:4px}
+.sensor-meta{font-size:.7rem;color:var(--muted);display:flex;gap:12px}
+.vpn-badge{
+  font-size:.6rem;padding:1px 6px;border-radius:4px;
+  background:rgba(0,229,255,.1);color:var(--accent);
+  font-family:var(--font-mono)
+}
+.sparkline{height:36px;width:100%}
+
+/* LOG TABLE */
+.log-table{width:100%;border-collapse:collapse;font-size:.8rem;font-family:var(--font-mono)}
+.log-table th{
+  text-align:left;padding:8px 12px;
+  color:var(--muted);font-size:.65rem;letter-spacing:.12em;
+  border-bottom:1px solid var(--border)
+}
+.log-table td{padding:8px 12px;border-bottom:1px solid rgba(30,42,66,.5)}
+.log-table tr:hover td{background:rgba(255,255,255,.02)}
+.badge{display:inline-block;padding:2px 8px;border-radius:4px;font-size:.65rem;font-weight:700}
+.badge-blocked{background:rgba(0,255,135,.1);color:var(--green)}
+.badge-pass   {background:rgba(255,61,90,.1); color:var(--red)}
+.badge-wg     {background:rgba(0,229,255,.1); color:var(--accent)}
+.badge-ovpn   {background:rgba(255,214,0,.1); color:var(--yellow)}
+
+/* CHARTS */
+.chart-wrap{background:var(--card);border:1px solid var(--border);border-radius:12px;padding:20px}
+.chart-title{font-size:.7rem;letter-spacing:.12em;text-transform:uppercase;color:var(--muted);margin-bottom:14px}
+canvas{width:100%!important}
+
+/* ADMIN PANEL */
+.admin-card{
+  background:var(--card);border:1px solid var(--border);
+  border-radius:12px;padding:24px
+}
+.admin-card h3{font-size:.8rem;letter-spacing:.15em;text-transform:uppercase;color:var(--accent);margin-bottom:20px}
+.form-row{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:12px}
+.form-row.full{grid-template-columns:1fr}
+.form-group{display:flex;flex-direction:column;gap:6px}
+.form-group label{font-size:.65rem;letter-spacing:.12em;text-transform:uppercase;color:var(--muted)}
+.form-group input{
+  background:var(--surface);border:1px solid var(--border);
+  color:var(--text);padding:10px 12px;border-radius:8px;
+  font-family:var(--font-mono);font-size:.8rem;
+  transition:border-color .2s;outline:none
+}
+.form-group input:focus{border-color:var(--accent)}
+.form-group input.key-input{font-size:.7rem;letter-spacing:.04em}
+.btn{
+  padding:10px 20px;border-radius:8px;border:none;cursor:pointer;
+  font-family:var(--font-ui);font-size:.8rem;font-weight:700;
+  letter-spacing:.06em;transition:all .2s
+}
+.btn-primary{background:var(--accent);color:#000}
+.btn-primary:hover{opacity:.85}
+.btn-danger{background:rgba(255,61,90,.15);color:var(--red);border:1px solid rgba(255,61,90,.3)}
+.btn-danger:hover{background:rgba(255,61,90,.25)}
+.btn-sm{padding:4px 10px;font-size:.7rem}
+.form-actions{margin-top:16px;display:flex;gap:10px;align-items:center}
+.admin-token-row{
+  display:flex;align-items:center;gap:10px;
+  background:var(--surface);border:1px solid var(--border);
+  border-radius:8px;padding:10px 14px;margin-bottom:20px
+}
+.admin-token-row label{font-size:.65rem;color:var(--muted);white-space:nowrap}
+.admin-token-row input{
+  flex:1;background:none;border:none;color:var(--accent);
+  font-family:var(--font-mono);font-size:.8rem;outline:none
+}
+.msg{font-size:.75rem;font-family:var(--font-mono);padding:6px 10px;border-radius:6px;margin-top:8px}
+.msg.ok {background:rgba(0,255,135,.1);color:var(--green)}
+.msg.err{background:rgba(255,61,90,.1); color:var(--red)}
+
+/* PEERS TABLE */
+.peers-table{width:100%;border-collapse:collapse;font-size:.78rem;margin-top:16px}
+.peers-table th{text-align:left;padding:8px 10px;color:var(--muted);font-size:.62rem;letter-spacing:.1em;border-bottom:1px solid var(--border)}
+.peers-table td{padding:8px 10px;border-bottom:1px solid rgba(30,42,66,.5);font-family:var(--font-mono)}
+.peers-table td.key-cell{max-width:180px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--muted)}
+
+/* ALERT BOX */
+.alert{
+  background:rgba(255,61,90,.06);border:1px solid rgba(255,61,90,.2);
+  border-radius:8px;padding:12px 16px;font-size:.8rem;margin-bottom:16px
+}
+.alert strong{color:var(--red)}
+
+/* EMPTY STATE */
+.empty{text-align:center;padding:48px;color:var(--muted);font-size:.85rem}
+.empty-icon{font-size:2.5rem;margin-bottom:12px}
+
+/* SCROLLBAR */
+::-webkit-scrollbar{width:6px}
+::-webkit-scrollbar-track{background:var(--bg)}
+::-webkit-scrollbar-thumb{background:var(--border);border-radius:3px}
+
+/* ANIMATE IN */
+@keyframes fadeUp{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:translateY(0)}}
+.sensor-card,.stat-card,.chart-wrap,.admin-card{animation:fadeUp .3s ease}
+</style>
+</head>
+<body>
+
+<!-- TOP BAR -->
+<div class="topbar">
+  <div class="topbar-logo">IoT VPN <span>Shield</span></div>
+  <nav class="nav">
+    <button class="nav-btn active" onclick="showPage('dashboard')">Dashboard</button>
+    <button class="nav-btn" onclick="showPage('sensors')">Capteurs</button>
+    <button class="nav-btn" onclick="showPage('vpn')">VPN Stats</button>
+    <button class="nav-btn" onclick="showPage('attacks')">Sécurité</button>
+    <button class="nav-btn" onclick="showPage('admin')">⚙ Admin</button>
+  </nav>
+  <div class="ws-dot" id="ws-dot" title="WebSocket"></div>
+</div>
+
+<!-- ═══════════════════════════════ DASHBOARD ═══════════════════════════════ -->
+<div class="page active" id="page-dashboard">
+  <div class="section-title" style="margin-top:8px">Vue globale</div>
+  <div class="grid g4" style="margin-bottom:20px">
+    <div class="stat-card">
+      <div class="stat-label">Capteurs actifs</div>
+      <div class="stat-value" id="stat-sensors">—</div>
+      <div class="stat-sub">enregistrés &amp; en ligne</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-label">Latence VPN</div>
+      <div class="stat-value" id="stat-latency">—</div>
+      <div class="stat-sub">ms WireGuard</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-label">Attaques bloquées</div>
+      <div class="stat-value" id="stat-attacks">—</div>
+      <div class="stat-sub">depuis démarrage</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-label">Bande passante</div>
+      <div class="stat-value" id="stat-bw">—</div>
+      <div class="stat-sub">Mbps VPN</div>
+    </div>
+  </div>
+
+  <div class="section-title">Capteurs en direct</div>
+  <div id="sensor-grid">
+    <div class="empty"><div class="empty-icon">📡</div>En attente de capteurs…<br><small>Lance iot_sender.py sur la VM IoT</small></div>
+  </div>
+</div>
+
+<!-- ═══════════════════════════════ SENSORS ═══════════════════════════════ -->
+<div class="page" id="page-sensors">
+  <div class="section-title">Tous les capteurs</div>
+  <div id="sensor-grid-full">
+    <div class="empty"><div class="empty-icon">📡</div>Aucun capteur</div>
+  </div>
+</div>
+
+<!-- ═══════════════════════════════ VPN STATS ═══════════════════════════════ -->
+<div class="page" id="page-vpn">
+  <div class="section-title">Métriques VPN en temps réel</div>
+  <div class="grid g3" style="margin-bottom:20px">
+    <div class="stat-card">
+      <div class="stat-label">Latence</div>
+      <div class="stat-value" id="vpn-latency">—</div>
+      <div class="stat-sub">ms</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-label">CPU VPN</div>
+      <div class="stat-value" id="vpn-cpu">—</div>
+      <div class="stat-sub">%</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-label">Débit</div>
+      <div class="stat-value" id="vpn-bw">—</div>
+      <div class="stat-sub">Mbps</div>
+    </div>
+  </div>
+  <div class="grid g2">
+    <div class="chart-wrap">
+      <div class="chart-title">Latence (ms)</div>
+      <canvas id="chart-latency" height="120"></canvas>
+    </div>
+    <div class="chart-wrap">
+      <div class="chart-title">Bande passante (Mbps)</div>
+      <canvas id="chart-bw" height="120"></canvas>
+    </div>
+  </div>
+  <div class="chart-wrap" style="margin-top:16px">
+    <div class="chart-title">CPU (%)</div>
+    <canvas id="chart-cpu" height="80"></canvas>
+  </div>
+</div>
+
+<!-- ═══════════════════════════════ ATTACKS ═══════════════════════════════ -->
+<div class="page" id="page-attacks">
+  <div class="section-title">Journal des attaques — Kali Linux</div>
+  <div class="chart-wrap">
+    <table class="log-table">
+      <thead>
+        <tr>
+          <th>Heure</th>
+          <th>Type</th>
+          <th>Cible</th>
+          <th>Description</th>
+          <th>Statut</th>
+        </tr>
+      </thead>
+      <tbody id="attack-log">
+        <tr><td colspan="5" style="text-align:center;color:var(--muted);padding:32px">Aucune attaque enregistrée</td></tr>
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<!-- ═══════════════════════════════ ADMIN ═══════════════════════════════ -->
+<div class="page" id="page-admin">
+  <div class="section-title">Administration — Gestion des pairs WireGuard</div>
+
+  <div class="alert">
+    <strong>⚠ Sécurité :</strong> Seuls les capteurs enregistrés ici peuvent envoyer des données.
+    Le serveur vérifie le <strong>sensor_id</strong>, l'<strong>IP WireGuard</strong>, et le <strong>token secret</strong> à chaque requête.
+    Tout autre trafic est rejeté avec 403.
+  </div>
+
+  <!-- Admin token input -->
+  <div class="admin-card" style="margin-bottom:16px">
+    <h3>Token administrateur</h3>
+    <div class="admin-token-row">
+      <label>ADMIN TOKEN</label>
+      <input type="password" id="admin-token" placeholder="Entrer le token admin (défaut: rssp2026admin)" value="rssp2026admin"/>
+    </div>
+    <small style="color:var(--muted);font-size:.72rem">
+      Défini par la variable d'env <code style="color:var(--accent)">ADMIN_TOKEN</code> sur la machine serveur.
+      Envoyé en header <code style="color:var(--accent)">X-Admin-Token</code> à chaque opération.
+    </small>
+  </div>
+
+  <div class="grid g2">
+    <!-- Register form -->
+    <div class="admin-card">
+      <h3>Enregistrer un capteur pair</h3>
+      <div class="form-row">
+        <div class="form-group">
+          <label>Sensor ID</label>
+          <input type="text" id="f-sensor-id" placeholder="IOT-01"/>
+        </div>
+        <div class="form-group">
+          <label>Nom du capteur</label>
+          <input type="text" id="f-name" placeholder="Température Bureau"/>
+        </div>
+      </div>
+      <div class="form-row">
+        <div class="form-group">
+          <label>IP WireGuard autorisée</label>
+          <input type="text" id="f-ip" placeholder="10.0.0.2"/>
+        </div>
+        <div class="form-group">
+          <label>Token secret capteur</label>
+          <input type="text" id="f-token" placeholder="un_token_unique_fort"/>
+        </div>
+      </div>
+      <div class="form-row full">
+        <div class="form-group">
+          <label>Clé publique WireGuard (base64)</label>
+          <input type="text" id="f-pubkey" class="key-input"
+            placeholder="wKv2yMR+…  (44 chars, depuis: wg pubkey)"/>
+        </div>
+      </div>
+      <div style="font-size:.7rem;color:var(--muted);margin-bottom:12px">
+        💡 Obtenir la clé publique sur la VM du capteur : <code style="color:var(--accent)">wg genkey | tee privatekey | wg pubkey</code>
+      </div>
+      <div class="form-actions">
+        <button class="btn btn-primary" onclick="registerPeer()">Enregistrer le pair</button>
+        <button class="btn" style="background:var(--surface);color:var(--muted)" onclick="genToken()">Générer token aléatoire</button>
+      </div>
+      <div id="reg-msg"></div>
+    </div>
+
+    <!-- Peers list -->
+    <div class="admin-card">
+      <h3>Pairs enregistrés</h3>
+      <button class="btn" style="background:var(--surface);color:var(--muted);margin-bottom:12px;font-size:.72rem" onclick="loadPeers()">↻ Rafraîchir</button>
+      <div id="peers-container">
+        <div class="empty" style="padding:24px"><div class="empty-icon">🔒</div>Entrez le token admin et cliquez Rafraîchir</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Rejections log -->
+  <div class="admin-card" style="margin-top:16px">
+    <h3>Tentatives rejetées <span style="font-weight:400;color:var(--muted)">(accès non autorisés)</span></h3>
+    <button class="btn" style="background:var(--surface);color:var(--muted);margin-bottom:12px;font-size:.72rem" onclick="loadRejections()">↻ Charger</button>
+    <div id="rejections-container">
+      <div class="empty" style="padding:16px;font-size:.8rem">Cliquez Charger pour voir les tentatives rejetées</div>
+    </div>
+  </div>
+</div>
+
+<script>
+// ═══════════════════════════════════════════════════════════
+// CONFIG
+// ═══════════════════════════════════════════════════════════
+const API_URL = window.location.origin;
+
+// ═══════════════════════════════════════════════════════════
+// PAGE NAVIGATION
+// ═══════════════════════════════════════════════════════════
+function showPage(name) {
+  document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+  document.querySelectorAll('.nav-btn').forEach(b => b.classList.remove('active'));
+  document.getElementById('page-' + name).classList.add('active');
+  document.querySelectorAll('.nav-btn').forEach(b => {
+    if (b.textContent.toLowerCase().includes(name.substring(0,4))) b.classList.add('active');
+  });
+  if (name === 'admin') loadPeers();
+}
+
+// ═══════════════════════════════════════════════════════════
+// STATE
+// ═══════════════════════════════════════════════════════════
+const state = {
+  sensors:  {},   // sensor_id → latest reading
+  attacks:  [],
+  metrics:  [],   // array of metric objects (last 60)
+};
+
+// ═══════════════════════════════════════════════════════════
+// WEBSOCKET
+// ═══════════════════════════════════════════════════════════
+let ws, wsRetry = 0;
+
+function connectWS() {
+  const proto = location.protocol === 'https:' ? 'wss' : 'ws';
+  ws = new WebSocket(`${proto}://${location.host}/ws`);
+
+  ws.onopen = () => {
+    document.getElementById('ws-dot').classList.add('ok');
+    wsRetry = 0;
+  };
+
+  ws.onclose = () => {
+    document.getElementById('ws-dot').classList.remove('ok');
+    wsRetry = Math.min(wsRetry + 1, 8);
+    setTimeout(connectWS, Math.min(1000 * wsRetry, 8000));
+  };
+
+  ws.onmessage = (e) => {
+    const msg = JSON.parse(e.data);
+    if (msg.type === 'history') {
+      (msg.sensors || []).forEach(s => { state.sensors[s.sensor_id] = s; });
+      state.attacks = msg.attacks || [];
+      state.metrics = msg.metrics || [];
+      renderAll();
+    } else if (msg.type === 'sensor') {
+      state.sensors[msg.data.sensor_id] = msg.data;
+      renderSensors();
+      updateTopStats();
+    } else if (msg.type === 'attack') {
+      state.attacks.push(msg.data);
+      if (state.attacks.length > 100) state.attacks.shift();
+      renderAttacks();
+      updateTopStats();
+    } else if (msg.type === 'metrics') {
+      state.metrics.push(msg.data);
+      if (state.metrics.length > 60) state.metrics.shift();
+      renderMetrics();
+      updateTopStats();
+    }
+  };
+}
+
+connectWS();
+
+// ═══════════════════════════════════════════════════════════
+// RENDER ALL
+// ═══════════════════════════════════════════════════════════
+function renderAll() {
+  renderSensors();
+  renderAttacks();
+  renderMetrics();
+  updateTopStats();
+}
+
+// ═══════════════════════════════════════════════════════════
+// SENSORS
+// ═══════════════════════════════════════════════════════════
+const sensorHistory = {}; // sensor_id → [values]
+
+function renderSensors() {
+  const sensors = Object.values(state.sensors);
+  ['sensor-grid', 'sensor-grid-full'].forEach(id => {
+    const grid = document.getElementById(id);
+    if (!grid) return;
+    if (sensors.length === 0) {
+      grid.innerHTML = '<div class="empty"><div class="empty-icon">📡</div>En attente de capteurs…<br><small>Lance iot_sender.py sur la VM IoT</small></div>';
+      return;
+    }
+    grid.innerHTML = '';
+    sensors.forEach(s => {
+      const sid = s.sensor_id;
+      if (!sensorHistory[sid]) sensorHistory[sid] = [];
+      sensorHistory[sid].push(s.value);
+      if (sensorHistory[sid].length > 30) sensorHistory[sid].shift();
+
+      const st = s.status || 'online';
+      const card = document.createElement('div');
+      card.className = `sensor-card ${st}`;
+      card.innerHTML = `
+        <div class="sensor-header">
+          <span class="sensor-id">${sid}</span>
+          <span class="sensor-name">${s.name}</span>
+          <span class="sensor-status status-${st}">${st.toUpperCase()}</span>
+        </div>
+        <div>
+          <span class="sensor-value">${Number(s.value).toFixed(2)}</span>
+          <span class="sensor-unit">${s.unit}</span>
+        </div>
+        <canvas class="sparkline" id="spark-${sid}"></canvas>
+        <div class="sensor-meta">
+          <span>IP: ${s.ip}</span>
+          ${s.vpn_active ? '<span class="vpn-badge">WG ✓</span>' : '<span style="color:var(--red);font-size:.65rem">NO VPN</span>'}
+          <span style="margin-left:auto">${s.timestamp ? s.timestamp.slice(11,19) : ''}</span>
+        </div>`;
+      grid.appendChild(card);
+
+      setTimeout(() => drawSparkline(`spark-${sid}`, sensorHistory[sid] || []), 10);
+    });
+  });
+}
+
+function drawSparkline(canvasId, data) {
+  const canvas = document.getElementById(canvasId);
+  if (!canvas || data.length < 2) return;
+  const ctx = canvas.getContext('2d');
+  const W = canvas.offsetWidth || 240;
+  const H = 36;
+  canvas.width = W; canvas.height = H;
+  ctx.clearRect(0, 0, W, H);
+
+  const min = Math.min(...data), max = Math.max(...data);
+  const range = max - min || 1;
+  const pts = data.map((v, i) => [i / (data.length - 1) * W, H - ((v - min) / range) * (H - 4) - 2]);
+
+  const grad = ctx.createLinearGradient(0, 0, 0, H);
+  grad.addColorStop(0, 'rgba(0,229,255,.3)');
+  grad.addColorStop(1, 'rgba(0,229,255,0)');
+
+  ctx.beginPath();
+  ctx.moveTo(pts[0][0], H);
+  pts.forEach(p => ctx.lineTo(p[0], p[1]));
+  ctx.lineTo(pts[pts.length-1][0], H);
+  ctx.fillStyle = grad;
+  ctx.fill();
+
+  ctx.beginPath();
+  pts.forEach((p, i) => i === 0 ? ctx.moveTo(p[0], p[1]) : ctx.lineTo(p[0], p[1]));
+  ctx.strokeStyle = 'rgba(0,229,255,.8)';
+  ctx.lineWidth = 1.5;
+  ctx.stroke();
+}
+
+// ═══════════════════════════════════════════════════════════
+// ATTACKS
+// ═══════════════════════════════════════════════════════════
+function renderAttacks() {
+  const tbody = document.getElementById('attack-log');
+  if (!tbody) return;
+  if (state.attacks.length === 0) {
+    tbody.innerHTML = '<tr><td colspan="5" style="text-align:center;color:var(--muted);padding:32px">Aucune attaque enregistrée</td></tr>';
+    return;
+  }
+  tbody.innerHTML = [...state.attacks].reverse().map(a => `
+    <tr>
+      <td>${a.timestamp ? a.timestamp.slice(11,19) : '—'}</td>
+      <td><span class="badge" style="background:rgba(255,61,90,.1);color:var(--red)">${a.type}</span></td>
+      <td>${a.target}</td>
+      <td>${a.description}</td>
+      <td><span class="badge ${a.blocked ? 'badge-blocked' : 'badge-pass'}">${a.blocked ? '🛡 BLOQUÉ' : '⚠ PASSÉ'}</span></td>
+    </tr>`).join('');
+}
+
+// ═══════════════════════════════════════════════════════════
+// METRICS / CHARTS
+// ═══════════════════════════════════════════════════════════
+const charts = {};
+
+function initChart(id, color) {
+  const canvas = document.getElementById(id);
+  if (!canvas) return null;
+  const ctx = canvas.getContext('2d');
+  return { ctx, color, data: [], canvas };
+}
+
+function drawChart(chart, data) {
+  if (!chart || data.length < 2) return;
+  const W = chart.canvas.offsetWidth || 400;
+  const H = chart.canvas.height;
+  chart.canvas.width = W;
+  const ctx = chart.ctx;
+  ctx.clearRect(0, 0, W, H);
+
+  const min = Math.min(...data) * .9, max = Math.max(...data) * 1.05;
+  const range = max - min || 1;
+  const pts = data.map((v, i) => [i / (data.length - 1) * W, H - ((v - min) / range) * (H - 8) - 4]);
+
+  // Area
+  const grad = ctx.createLinearGradient(0, 0, 0, H);
+  grad.addColorStop(0, chart.color + '40');
+  grad.addColorStop(1, chart.color + '00');
+  ctx.beginPath();
+  ctx.moveTo(pts[0][0], H);
+  pts.forEach(p => ctx.lineTo(p[0], p[1]));
+  ctx.lineTo(pts[pts.length-1][0], H);
+  ctx.fillStyle = grad;
+  ctx.fill();
+
+  // Line
+  ctx.beginPath();
+  pts.forEach((p, i) => i === 0 ? ctx.moveTo(p[0], p[1]) : ctx.lineTo(p[0], p[1]));
+  ctx.strokeStyle = chart.color;
+  ctx.lineWidth = 2;
+  ctx.stroke();
+
+  // Last value dot
+  const last = pts[pts.length-1];
+  ctx.beginPath();
+  ctx.arc(last[0], last[1], 4, 0, Math.PI * 2);
+  ctx.fillStyle = chart.color;
+  ctx.fill();
+}
+
+function renderMetrics() {
+  if (state.metrics.length === 0) return;
+  const latest = state.metrics[state.metrics.length - 1];
+
+  document.getElementById('vpn-latency').textContent = Number(latest.latency_ms).toFixed(1);
+  document.getElementById('vpn-cpu').textContent     = Number(latest.cpu_percent).toFixed(1);
+  document.getElementById('vpn-bw').textContent      = Number(latest.bandwidth_mbps).toFixed(1);
+
+  if (!charts.latency) {
+    charts.latency = initChart('chart-latency', '#00e5ff');
+    charts.bw      = initChart('chart-bw',      '#00ff87');
+    charts.cpu     = initChart('chart-cpu',      '#ffd600');
+  }
+
+  const lats = state.metrics.map(m => m.latency_ms);
+  const bws  = state.metrics.map(m => m.bandwidth_mbps);
+  const cpus = state.metrics.map(m => m.cpu_percent);
+
+  drawChart(charts.latency, lats);
+  drawChart(charts.bw,      bws);
+  drawChart(charts.cpu,     cpus);
+}
+
+// ═══════════════════════════════════════════════════════════
+// TOP STATS
+// ═══════════════════════════════════════════════════════════
+function updateTopStats() {
+  const online = Object.values(state.sensors).filter(s => s.status === 'online').length;
+  document.getElementById('stat-sensors').textContent = online;
+  document.getElementById('stat-attacks').textContent = state.attacks.filter(a => a.blocked).length;
+
+  if (state.metrics.length > 0) {
+    const m = state.metrics[state.metrics.length - 1];
+    document.getElementById('stat-latency').textContent = Number(m.latency_ms).toFixed(0);
+    document.getElementById('stat-bw').textContent      = Number(m.bandwidth_mbps).toFixed(1);
+  }
+}
+
+// ═══════════════════════════════════════════════════════════
+// ADMIN — PEER MANAGEMENT
+// ═══════════════════════════════════════════════════════════
+function adminToken() {
+  return document.getElementById('admin-token').value.trim();
+}
+
+async function registerPeer() {
+  const sid    = document.getElementById('f-sensor-id').value.trim();
+  const name   = document.getElementById('f-name').value.trim();
+  const ip     = document.getElementById('f-ip').value.trim();
+  const pubkey = document.getElementById('f-pubkey').value.trim();
+  const token  = document.getElementById('f-token').value.trim();
+  const msgEl  = document.getElementById('reg-msg');
+
+  if (!sid || !name || !ip || !pubkey || !token) {
+    msgEl.innerHTML = '<div class="msg err">Tous les champs sont obligatoires.</div>'; return;
+  }
+  if (pubkey.length < 40) {
+    msgEl.innerHTML = '<div class="msg err">La clé publique WireGuard semble invalide (trop courte).</div>'; return;
+  }
+
+  try {
+    const r = await fetch(`${API_URL}/api/peers/register`, {
+      method: 'POST',
+      headers: {'Content-Type':'application/json','X-Admin-Token': adminToken()},
+      body: JSON.stringify({sensor_id:sid, name, allowed_ip:ip, wg_public_key:pubkey, sensor_token:token})
+    });
+    const data = await r.json();
+    if (r.ok) {
+      msgEl.innerHTML = `<div class="msg ok">✓ Pair <strong>${sid}</strong> enregistré avec succès.</div>`;
+      loadPeers();
+    } else {
+      msgEl.innerHTML = `<div class="msg err">✗ ${data.detail || r.statusText}</div>`;
+    }
+  } catch(e) {
+    msgEl.innerHTML = `<div class="msg err">✗ Erreur réseau: ${e.message}</div>`;
+  }
+}
+
+async function deletePeer(sid) {
+  if (!confirm(`Supprimer le pair ${sid} ?`)) return;
+  try {
+    const r = await fetch(`${API_URL}/api/peers/${sid}`, {
+      method:'DELETE',
+      headers:{'X-Admin-Token': adminToken()}
+    });
+    if (r.ok) loadPeers();
+    else alert('Erreur: ' + (await r.json()).detail);
+  } catch(e) { alert('Erreur réseau: ' + e.message); }
+}
+
+async function loadPeers() {
+  const container = document.getElementById('peers-container');
+  container.innerHTML = '<div style="color:var(--muted);font-size:.8rem;padding:8px">Chargement…</div>';
+  try {
+    const r = await fetch(`${API_URL}/api/peers`, {headers:{'X-Admin-Token': adminToken()}});
+    if (!r.ok) {
+      container.innerHTML = `<div class="msg err">✗ ${r.status} — Token admin incorrect?</div>`;
+      return;
+    }
+    const peers = await r.json();
+    if (peers.length === 0) {
+      container.innerHTML = '<div class="empty" style="padding:20px">Aucun pair enregistré</div>';
+      return;
+    }
+    container.innerHTML = `
+      <table class="peers-table">
+        <thead><tr>
+          <th>Sensor ID</th><th>Nom</th><th>IP WG</th>
+          <th>Clé publique</th><th>Créé</th><th></th>
+        </tr></thead>
+        <tbody>
+          ${peers.map(p => `
+          <tr>
+            <td style="color:var(--accent)">${p.sensor_id}</td>
+            <td>${p.name}</td>
+            <td style="color:var(--green)">${p.allowed_ip}</td>
+            <td class="key-cell" title="${p.wg_public_key}">${p.wg_public_key}</td>
+            <td style="color:var(--muted)">${p.created_at.slice(0,16)}</td>
+            <td><button class="btn btn-danger btn-sm" onclick="deletePeer('${p.sensor_id}')">Supprimer</button></td>
+          </tr>`).join('')}
+        </tbody>
+      </table>`;
+  } catch(e) {
+    container.innerHTML = `<div class="msg err">✗ Erreur réseau: ${e.message}</div>`;
+  }
+}
+
+async function loadRejections() {
+  const container = document.getElementById('rejections-container');
+  container.innerHTML = '<div style="color:var(--muted);font-size:.8rem;padding:8px">Chargement…</div>';
+  try {
+    const r = await fetch(`${API_URL}/api/rejections`, {headers:{'X-Admin-Token': adminToken()}});
+    if (!r.ok) { container.innerHTML = `<div class="msg err">✗ ${r.status}</div>`; return; }
+    const items = await r.json();
+    if (items.length === 0) {
+      container.innerHTML = '<div style="color:var(--muted);font-size:.8rem;padding:8px">Aucune tentative rejetée — bien !</div>';
+      return;
+    }
+    container.innerHTML = `
+      <table class="log-table">
+        <thead><tr><th>Heure</th><th>Sensor ID</th><th>IP source</th><th>Raison du rejet</th></tr></thead>
+        <tbody>
+          ${items.map(it => `
+          <tr>
+            <td>${it.timestamp.slice(11,19)}</td>
+            <td style="color:var(--yellow)">${it.sensor_id || '—'}</td>
+            <td style="color:var(--red)">${it.source_ip || '—'}</td>
+            <td>${it.reason}</td>
+          </tr>`).join('')}
+        </tbody>
+      </table>`;
+  } catch(e) {
+    container.innerHTML = `<div class="msg err">✗ ${e.message}</div>`;
+  }
+}
+
+function genToken() {
+  const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
+  let token = '';
+  for (let i = 0; i < 32; i++) token += chars[Math.floor(Math.random() * chars.length)];
+  document.getElementById('f-token').value = token;
+}
+
+// Redraw charts on resize
+window.addEventListener('resize', () => {
+  if (state.metrics.length > 0) renderMetrics();
+  renderSensors();
+});
+</script>
+</body>
+</html>

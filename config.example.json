@@ -1,0 +1,5 @@
+{
+  "API_URL": "http://192.168.1.50:8000",
+  "SENSOR_TOKEN": "CHANGE_ME_unique_token_per_sensor_machine",
+  "ANTHROPIC_API_KEY": "sk-ant-..."
+}

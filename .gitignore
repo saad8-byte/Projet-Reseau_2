@@ -1,0 +1,9 @@
+config.json
+iot_shield.db
+privatekey
+__pycache__/
+*.pyc
+.env
+*.egg-info/
+dist/
+.DS_Store
